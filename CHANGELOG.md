@@ -12,6 +12,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Fixed` for any bug fixes.
 - `Security` in case of vulnerabilities
 
+## [2.1.0] - 2026.12.09
+
+### Added
+
+- Added tests, static analysis (PHPStan level 9) and a GitHub Actions workflow which runs both on PHP 8.0 to 8.5.
+- Tested up to PHP v8.5.
+
+### Changed
+
+- Updated dependencies.
+- Lock files are now locked with `flock()` while a job runs, so a lock file left by a process 
+  which ended unexpectedly no longer blocks the job.
+- Month methods now use `annually()` internally.
+- Time strings passed to schedule methods may include surrounding whitespace.
+
+### Fixed
+
+- Output from `raw` and `php` jobs was not captured, returned or saved to output files.
+- A job's `saveOutput` file was also used by later jobs without one.
+- Lock files were not removed when a job, a `when` condition or an invalid cron expression threw an exception, 
+  blocking those jobs from running again.
+- Output buffers were left open when a job threw an exception.
+- `getNextDate` and `getPreviousDate` did not find jobs by their original label.
+- Calling a schedule or modifier method before adding a job created a job with an empty label.
+- Output files whose name matched a parent directory name, or with no directory, could not be saved.
+- Decimal and exponent values such as `1.5:00` were accepted as times, creating invalid cron expressions.
+- The constructor accepted a writable file as the lock file path.
+- Output files are now appended with an exclusive lock, and permissions are only set when a file is created.
+- Documentation incorrectly stated that functions should return, not echo, output.
+
+### Security
+
+- Lock files are opened without truncating, and lock files which are symbolic links are never followed.
+
 ## [2.0.2] - 2024.12.23
 
 ### Added

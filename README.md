@@ -6,6 +6,7 @@ A flexible framework-agnostic cron job scheduler using human-readable expression
 - [Author](#author)
 - [Requirements](#requirements)
 - [Installation](#installation)
+- [Tests](#tests)
 - [Usage](#usage)
 
 ## License
@@ -21,12 +22,20 @@ This project is open source and available under the [MIT License](LICENSE).
 
 ## Requirements
 
-* PHP `^8.0` (Tested up to `8.4`)
+- PHP `^8.0` (Tested up to `8.5`)
 
 ## Installation
 
-```
+```shell
 composer require bayfrontmedia/cron-scheduler
+```
+
+## Tests
+
+```shell
+composer install
+composer test
+composer analyse
 ```
 
 ## Usage
@@ -47,27 +56,41 @@ Or, to save the output from the jobs to a log file, specify a file path, such as
 * * * * * path/to/php/bin path/to/cron.php >> /path/to/cron-`date +\%Y-\%m-\%d`.log 2>&1
 ```
 
-Now, your server will check the file every minute, and Cron Scheduler will only run the jobs that are due, according to their schedule.
+Now, your server will check the file every minute, and Cron Scheduler will only run the jobs that are due, 
+according to heir schedule.
 
 ### Creating an instance
 
-**NOTE:** All exceptions thrown by Cron Scheduler extend `Bayfront\CronScheduler\CronException`, so you can choose to catch exceptions as narrowly or broadly as you like.
+**NOTE:** All exceptions thrown by Cron Scheduler extend `Bayfront\CronScheduler\CronException`, 
+so you can choose to catch exceptions as narrowly or broadly as you like.
 
 The constructor accepts two parameters as strings: `$lock_file_path` and `$output_file`.
 
 To prevent overlapping jobs, Cron Scheduler creates temporary "lock" files. 
-These files are created for each job once it begins, and deleted once it completes.
-Jobs will be skipped when a lock file exists, even if it is due to run.
+These files are created and locked for each job once it begins, and deleted once it completes.
+Jobs will be skipped while their lock file is locked by a previous execution which is still in progress, 
+even if it is due to run.
+
+If a previous execution ended unexpectedly, the operating system releases its lock, so the job is not blocked 
+by the remaining lock file.
+
 If `$lock_file_path === NULL`, lock files will never be created, and all jobs will be allowed to overlap.
 
-When an `$output_file` is specified, any output from the jobs that run will be saved to this file, unless a custom file is specified specifically for that job (see [saveOutput](#saveoutput)).
+**NOTE:** Use a dedicated directory for lock files which only the user running the cron jobs can write to, 
+rather than a shared directory such as `/tmp`.
+
+Lock files which are symbolic links are never followed, and the job will be skipped.
+
+When an `$output_file` is specified, any output from the jobs that run will be saved to this file, 
+unless a custom file is specified specifically for that job (see [saveOutput](#saveoutput)).
+
 This has the same effect as specifying a log file in the crontab (see above).
 
 The constructor may throw a `Bayfront\CronScheduler\FilesystemException` exception.
 
 **Example `cron.php`:**
 
-```
+```php
 use Bayfront\CronScheduler\Cron;
 use Bayfront\CronScheduler\FilesystemException;
 
@@ -172,7 +195,7 @@ See: [https://www.php.net/manual/en/datetime.format.php](https://www.php.net/man
 
 **Example:**
 
-```
+```php
 try {
     echo $cron->getPreviousDate('job-name');
     
@@ -207,7 +230,7 @@ See: [https://www.php.net/manual/en/datetime.format.php](https://www.php.net/man
 
 **Example:**
 
-```
+```php
 try {
     echo $cron->getNextDate('job-name');
     
@@ -226,15 +249,12 @@ Runs all queued jobs that are due.
 
 **Parameters:**
 
-- `$current_time = 'now'` (`DateTimeInterface`): Override current time by passing a `DateTime` instance with a given time.
+- `$current_time = 'now'` (`DateTimeInterface|string`): Override current time by passing a 
+  `DateTime` instance (or date/time string) with a given time.
 
 **Returns:**
 
 - (array): Array of data relating to the completed jobs
-
-**Throws:**
-
-- `Bayfront\CronScheduler\FilesystemException`
 
 The array that is returned will contain the following keys:
 
@@ -244,13 +264,17 @@ The array that is returned will contain the following keys:
 - `elapsed`: Total seconds elapsed to complete jobs.
 - `count`: Number of jobs that ran.
 
+Any output from the jobs is captured, including output from `raw` and `php` jobs.
+Exceptions thrown by a job are not caught, and any lock files are removed before the exception is rethrown.
+
 **Throws:**
 
 - `Bayfront\CronScheduler\FilesystemException`
+- `InvalidArgumentException`: When a job's cron expression is invalid
 
 **Example:**
 
-```
+```php
 try {
 
     $result = $cron->run();
@@ -262,7 +286,7 @@ try {
 
 Another example, this time overriding (or, "spoofing") the current time:
 
-```
+```php
 $current_time = new DateTime('2020-09-08 10:55:00');
 
 try {
@@ -282,6 +306,9 @@ try {
 
 Adds a raw command as a job.
 
+The command is escaped with `escapeshellcmd`, so shell features such as pipes and redirection are not available.
+Commands should only ever be defined by the developer, never from user input.
+
 By default, the job will run every minute.
 
 **Parameters:**
@@ -299,7 +326,7 @@ By default, the job will run every minute.
 
 **Example:**
 
-```
+```php
 try {
 
     $cron->raw('job-name', 'php -v');
@@ -334,7 +361,7 @@ By default, the job will run every minute.
 
 **Example:**
 
-```
+```php
 try {
 
     $cron->php('job-name', 'path/to/php/file.php');
@@ -352,7 +379,7 @@ try {
 
 Adds a callable function as a job.
 
-**NOTE:** Functions should `return`, not `echo` output.
+**NOTE:** Output which is echoed by the function is captured. Values returned by the function are ignored.
 
 By default, the job will run every minute.
 
@@ -372,11 +399,11 @@ By default, the job will run every minute.
 
 **Example:**
 
-```
+```php
 try {
 
     $cron->call('job-name', function($name) {
-        return "Hello, " . $name . "\n\n";
+        echo "Hello, " . $name . "\n\n";
     }, [
         'name' => 'John'
     ]);
@@ -406,7 +433,7 @@ This prevents a lock file from being created for this job.
 
 **Example:**
 
-```
+```php
 try {
 
     $cron->php('job-name', 'path/to/php/file.php')->always();
@@ -437,7 +464,7 @@ The job will only run if the return value of `$callable` is `TRUE`.
 
 **Example:**
 
-```
+```php
 try {
 
     $cron->php('job-name', 'path/to/php/file.php')->when(function($return) {
@@ -473,7 +500,7 @@ This will override `$output_file`, if specified in the constructor.
 
 **Example:**
 
-```
+```php
 try {
 
     $cron->php('job-name', 'path/to/php/file.php')->saveOutput('path/to/save/output.log');
@@ -501,7 +528,7 @@ Schedule job to run using a valid cron expression.
 
 **Example:**
 
-```
+```php
 try {
 
     // 10:00pm Monday-Friday
@@ -535,7 +562,7 @@ Schedule job to run every x number of minutes.
 
 **Example:**
 
-```
+```php
 try {
 
     $cron->php('job-name', 'path/to/php/file.php')->everyMinutes(5);
@@ -567,7 +594,7 @@ Schedule job to run on a given minute of every hour.
 
 **Example:**
 
-```
+```php
 try {
 
     $cron->php('job-name', 'path/to/php/file.php')->hourly(15);
@@ -599,7 +626,7 @@ Schedule job to run on the hour every x number of hours.
 
 **Example:**
 
-```
+```php
 try {
 
     $cron->php('job-name', 'path/to/php/file.php')->everyHours(2);
@@ -619,7 +646,7 @@ Schedule job to run at a given time of every day.
 
 **Parameters:**
 
-- `$time = '00:00'` (string): Time in 24-hour format without leading zeros
+- `$time = '00:00'` (string): Time in 24-hour `HH:MM` format
 
 **Returns:**
 
@@ -631,7 +658,7 @@ Schedule job to run at a given time of every day.
 
 **Example:**
 
-```
+```php
 try {
 
     $cron->php('job-name', 'path/to/php/file.php')->daily('16:30');
@@ -652,7 +679,7 @@ Schedule job to run on a given weekday and time of every week.
 **Parameters:**
 
 - `$weekday = 0` (int): 0-6 as Sunday-Saturday
-- `$time = '00:00'` (string): Time in 24-hour format without leading zeros
+- `$time = '00:00'` (string): Time in 24-hour `HH:MM` format
 
 **Returns:**
 
@@ -664,7 +691,7 @@ Schedule job to run on a given weekday and time of every week.
 
 **Example:**
 
-```
+```php
 try {
 
     // 4:30pm every Friday
@@ -687,7 +714,7 @@ Schedule job to run on a given day and time of every month.
 **Parameters:**
 
 - `$day = 1` (int): 1-31 as day of the month
-- `$time = '00:00'` (string): Time in 24-hour format without leading zeros
+- `$time = '00:00'` (string): Time in 24-hour `HH:MM` format
 
 **Returns:**
 
@@ -699,7 +726,7 @@ Schedule job to run on a given day and time of every month.
 
 **Example:**
 
-```
+```php
 try {
 
     // Midnight on the 15th day of every month
@@ -722,7 +749,7 @@ Schedule job to run at a given time on the first day every x number of months.
 **Parameters:**
 
 - `$months = 1` (int)
-- `$time = '00:00'` (string): Time in 24-hour format without leading zeros
+- `$time = '00:00'` (string): Time in 24-hour `HH:MM` format
 
 **Returns:**
 
@@ -734,7 +761,7 @@ Schedule job to run at a given time on the first day every x number of months.
 
 **Example:**
 
-```
+```php
 try {
 
     // 9am on the first day every of every third month
@@ -758,7 +785,7 @@ Schedule job to run on a given month, day and time each year.
 
 - `$month = 1` (int)
 - `$day = 1` (int)
-- `$time = '00:00'` (string): Time in 24-hour format without leading zeros
+- `$time = '00:00'` (string): Time in 24-hour `HH:MM` format
 
 **Returns:**
 
@@ -770,7 +797,7 @@ Schedule job to run on a given month, day and time each year.
 
 **Example:**
 
-```
+```php
 try {
 
     // Midnight every June 20th
@@ -792,7 +819,7 @@ Schedule job to run at a given time every Sunday.
 
 **Parameters:**
 
-- `$time = '00:00'` (string): Time in 24-hour format without leading zeros
+- `$time = '00:00'` (string): Time in 24-hour `HH:MM` format
 
 **Returns:**
 
@@ -804,7 +831,7 @@ Schedule job to run at a given time every Sunday.
 
 **Example:**
 
-```
+```php
 try {
 
     // Midnight every Sunday
@@ -826,7 +853,7 @@ Schedule job to run at a given time every Monday.
 
 **Parameters:**
 
-- `$time = '00:00'` (string): Time in 24-hour format without leading zeros
+- `$time = '00:00'` (string): Time in 24-hour `HH:MM` format
 
 **Returns:**
 
@@ -838,7 +865,7 @@ Schedule job to run at a given time every Monday.
 
 **Example:**
 
-```
+```php
 try {
 
     // Midnight every Monday
@@ -860,7 +887,7 @@ Schedule job to run at a given time every Tuesday.
 
 **Parameters:**
 
-- `$time = '00:00'` (string): Time in 24-hour format without leading zeros
+- `$time = '00:00'` (string): Time in 24-hour `HH:MM` format
 
 **Returns:**
 
@@ -872,7 +899,7 @@ Schedule job to run at a given time every Tuesday.
 
 **Example:**
 
-```
+```php
 try {
 
     // Midnight every Tuesday
@@ -894,7 +921,7 @@ Schedule job to run at a given time every Wednesday.
 
 **Parameters:**
 
-- `$time = '00:00'` (string): Time in 24-hour format without leading zeros
+- `$time = '00:00'` (string): Time in 24-hour `HH:MM` format
 
 **Returns:**
 
@@ -906,7 +933,7 @@ Schedule job to run at a given time every Wednesday.
 
 **Example:**
 
-```
+```php
 try {
 
     // Midnight every Wednesday
@@ -928,7 +955,7 @@ Schedule job to run at a given time every Thursday.
 
 **Parameters:**
 
-- `$time = '00:00'` (string): Time in 24-hour format without leading zeros
+- `$time = '00:00'` (string): Time in 24-hour `HH:MM` format
 
 **Returns:**
 
@@ -940,7 +967,7 @@ Schedule job to run at a given time every Thursday.
 
 **Example:**
 
-```
+```php
 try {
 
     // Midnight every Thursday
@@ -962,7 +989,7 @@ Schedule job to run at a given time every Friday.
 
 **Parameters:**
 
-- `$time = '00:00'` (string): Time in 24-hour format without leading zeros
+- `$time = '00:00'` (string): Time in 24-hour `HH:MM` format
 
 **Returns:**
 
@@ -974,7 +1001,7 @@ Schedule job to run at a given time every Friday.
 
 **Example:**
 
-```
+```php
 try {
 
     // Midnight every Friday
@@ -996,7 +1023,7 @@ Schedule job to run at a given time every Saturday.
 
 **Parameters:**
 
-- `$time = '00:00'` (string): Time in 24-hour format without leading zeros
+- `$time = '00:00'` (string): Time in 24-hour `HH:MM` format
 
 **Returns:**
 
@@ -1008,7 +1035,7 @@ Schedule job to run at a given time every Saturday.
 
 **Example:**
 
-```
+```php
 try {
 
     // Midnight every Saturday
@@ -1031,7 +1058,7 @@ Schedule job to run on a given day and time each January.
 **Parameters:**
 
 - `$day = 1` (int)
-- `$time = '00:00'` (string): Time in 24-hour format without leading zeros
+- `$time = '00:00'` (string): Time in 24-hour `HH:MM` format
 
 **Returns:**
 
@@ -1043,7 +1070,7 @@ Schedule job to run on a given day and time each January.
 
 **Example:**
 
-```
+```php
 try {
 
     // 11:30pm every January 10th
@@ -1066,7 +1093,7 @@ Schedule job to run on a given day and time each February.
 **Parameters:**
 
 - `$day = 1` (int)
-- `$time = '00:00'` (string): Time in 24-hour format without leading zeros
+- `$time = '00:00'` (string): Time in 24-hour `HH:MM` format
 
 **Returns:**
 
@@ -1078,7 +1105,7 @@ Schedule job to run on a given day and time each February.
 
 **Example:**
 
-```
+```php
 try {
 
     // 11:30pm every February 10th
@@ -1101,7 +1128,7 @@ Schedule job to run on a given day and time each March.
 **Parameters:**
 
 - `$day = 1` (int)
-- `$time = '00:00'` (string): Time in 24-hour format without leading zeros
+- `$time = '00:00'` (string): Time in 24-hour `HH:MM` format
 
 **Returns:**
 
@@ -1113,7 +1140,7 @@ Schedule job to run on a given day and time each March.
 
 **Example:**
 
-```
+```php
 try {
 
     // 11:30pm every March 10th
@@ -1136,7 +1163,7 @@ Schedule job to run on a given day and time each April.
 **Parameters:**
 
 - `$day = 1` (int)
-- `$time = '00:00'` (string): Time in 24-hour format without leading zeros
+- `$time = '00:00'` (string): Time in 24-hour `HH:MM` format
 
 **Returns:**
 
@@ -1148,7 +1175,7 @@ Schedule job to run on a given day and time each April.
 
 **Example:**
 
-```
+```php
 try {
 
     // 11:30pm every April 10th
@@ -1171,7 +1198,7 @@ Schedule job to run on a given day and time each May.
 **Parameters:**
 
 - `$day = 1` (int)
-- `$time = '00:00'` (string): Time in 24-hour format without leading zeros
+- `$time = '00:00'` (string): Time in 24-hour `HH:MM` format
 
 **Returns:**
 
@@ -1183,7 +1210,7 @@ Schedule job to run on a given day and time each May.
 
 **Example:**
 
-```
+```php
 try {
 
     // 11:30pm every May 10th
@@ -1206,7 +1233,7 @@ Schedule job to run on a given day and time each June.
 **Parameters:**
 
 - `$day = 1` (int)
-- `$time = '00:00'` (string): Time in 24-hour format without leading zeros
+- `$time = '00:00'` (string): Time in 24-hour `HH:MM` format
 
 **Returns:**
 
@@ -1218,7 +1245,7 @@ Schedule job to run on a given day and time each June.
 
 **Example:**
 
-```
+```php
 try {
 
     // 11:30pm every June 10th
@@ -1241,7 +1268,7 @@ Schedule job to run on a given day and time each July.
 **Parameters:**
 
 - `$day = 1` (int)
-- `$time = '00:00'` (string): Time in 24-hour format without leading zeros
+- `$time = '00:00'` (string): Time in 24-hour `HH:MM` format
 
 **Returns:**
 
@@ -1253,7 +1280,7 @@ Schedule job to run on a given day and time each July.
 
 **Example:**
 
-```
+```php
 try {
 
     // 11:30pm every July 10th
@@ -1276,7 +1303,7 @@ Schedule job to run on a given day and time each August.
 **Parameters:**
 
 - `$day = 1` (int)
-- `$time = '00:00'` (string): Time in 24-hour format without leading zeros
+- `$time = '00:00'` (string): Time in 24-hour `HH:MM` format
 
 **Returns:**
 
@@ -1288,7 +1315,7 @@ Schedule job to run on a given day and time each August.
 
 **Example:**
 
-```
+```php
 try {
 
     // 11:30pm every August 10th
@@ -1311,7 +1338,7 @@ Schedule job to run on a given day and time each September.
 **Parameters:**
 
 - `$day = 1` (int)
-- `$time = '00:00'` (string): Time in 24-hour format without leading zeros
+- `$time = '00:00'` (string): Time in 24-hour `HH:MM` format
 
 **Returns:**
 
@@ -1323,7 +1350,7 @@ Schedule job to run on a given day and time each September.
 
 **Example:**
 
-```
+```php
 try {
 
     // 11:30pm every September 10th
@@ -1346,7 +1373,7 @@ Schedule job to run on a given day and time each October.
 **Parameters:**
 
 - `$day = 1` (int)
-- `$time = '00:00'` (string): Time in 24-hour format without leading zeros
+- `$time = '00:00'` (string): Time in 24-hour `HH:MM` format
 
 **Returns:**
 
@@ -1358,7 +1385,7 @@ Schedule job to run on a given day and time each October.
 
 **Example:**
 
-```
+```php
 try {
 
     // 11:30pm every October 10th
@@ -1381,7 +1408,7 @@ Schedule job to run on a given day and time each November.
 **Parameters:**
 
 - `$day = 1` (int)
-- `$time = '00:00'` (string): Time in 24-hour format without leading zeros
+- `$time = '00:00'` (string): Time in 24-hour `HH:MM` format
 
 **Returns:**
 
@@ -1393,7 +1420,7 @@ Schedule job to run on a given day and time each November.
 
 **Example:**
 
-```
+```php
 try {
 
     // 11:30pm every November 10th
@@ -1416,7 +1443,7 @@ Schedule job to run on a given day and time each December.
 **Parameters:**
 
 - `$day = 1` (int)
-- `$time = '00:00'` (string): Time in 24-hour format without leading zeros
+- `$time = '00:00'` (string): Time in 24-hour `HH:MM` format
 
 **Returns:**
 
@@ -1428,7 +1455,7 @@ Schedule job to run on a given day and time each December.
 
 **Example:**
 
-```
+```php
 try {
 
     // 11:30pm every December 10th
