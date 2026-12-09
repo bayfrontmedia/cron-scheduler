@@ -7,7 +7,6 @@ use Cron\CronExpression;
 use DateTimeInterface;
 use Exception;
 use InvalidArgumentException;
-use Throwable;
 
 /**
  * @phpstan-type Job array{
@@ -50,10 +49,8 @@ class Cron
      *
      * @param string|null $lock_file_path (Storage path for lock files)
      * @param string|null $output_file (File to save output from jobs)
-     *
      * @throws FilesystemException
      */
-
     public function __construct(?string $lock_file_path = NULL, ?string $output_file = NULL)
     {
 
@@ -78,7 +75,6 @@ class Cron
      *
      * @return array<int|string, Job>
      */
-
     public function getJobs(): array
     {
         return $this->jobs;
@@ -93,11 +89,9 @@ class Cron
      * See: https://www.php.net/manual/en/datetime.format.php
      *
      * @return string
-     *
      * @throws LabelExistsException
      * @throws SyntaxException
      */
-
     public function getPreviousDate(string $label, string $date_format = 'Y-m-d H:i:s'): string
     {
 
@@ -124,13 +118,10 @@ class Cron
      *
      * @param string $label
      * @param string $date_format (Date format to return)
-     *
      * @return string
-     *
      * @throws LabelExistsException
      * @throws SyntaxException
      */
-
     public function getNextDate(string $label, string $date_format = 'Y-m-d H:i:s'): string
     {
 
@@ -156,10 +147,8 @@ class Cron
      * The label is normalized in the same way as when the job was added.
      *
      * @param string $label
-     *
      * @return string|null
      */
-
     private function _getJobExpression(string $label): ?string
     {
         return $this->jobs[$this->_normalizeLabel($label)]['at'] ?? NULL;
@@ -169,10 +158,8 @@ class Cron
      * Normalize a job label.
      *
      * @param string $label
-     *
      * @return string
      */
-
     private function _normalizeLabel(string $label): string
     {
         return Str::kebabCase($label, true);
@@ -184,10 +171,8 @@ class Cron
      * Labels are already normalized when the job is added.
      *
      * @param int|string $label
-     *
      * @return string
      */
-
     private function _getFullFilename(int|string $label): string
     {
         return $this->lock_file_path . '/cron-' . $label . '.lock';
@@ -199,10 +184,8 @@ class Cron
      * Failure is not reported here: the subsequent write fails and is reported instead.
      *
      * @param string $dir
-     *
      * @return void
      */
-
     private function _ensureDir(string $dir): void
     {
 
@@ -221,10 +204,8 @@ class Cron
      * @param int|string $label
      *
      * @return bool (FALSE if the job is locked by another process)
-     *
      * @throws FilesystemException
      */
-
     private function _acquireLock(int|string $label): bool
     {
 
@@ -285,18 +266,13 @@ class Cron
      * Release the lock for a job and remove its lock file.
      *
      * @param int|string $label
-     * @param bool $throw (Throw an exception if the lock file cannot be removed)
-     *
-     * @return void
-     *
-     * @throws FilesystemException
+     * @return bool (FALSE if the lock file could not be removed)
      */
-
-    private function _releaseLock(int|string $label, bool $throw = true): void
+    private function _releaseLock(int|string $label): bool
     {
 
         if (!isset($this->locks[$label])) {
-            return;
+            return true;
         }
 
         $handle = $this->locks[$label];
@@ -316,35 +292,43 @@ class Cron
             $removed = @unlink($file);
         }
 
-        if (!$removed && $throw) {
-
+        if (!$removed) {
             clearstatcache(true, $file);
+            return !file_exists($file);
+        }
 
-            if (file_exists($file)) {
-                throw new FilesystemException('Unable to remove lock file');
-            }
+        return true;
 
+    }
+
+    /**
+     * Release the lock for a job, throwing if its lock file could not be removed.
+     *
+     * @param int|string $label
+     * @return void
+     * @throws FilesystemException
+     */
+    private function _releaseLockOrFail(int|string $label): void
+    {
+
+        if (!$this->_releaseLock($label)) {
+            throw new FilesystemException('Unable to remove lock file');
         }
 
     }
 
     /**
-     * Release every lock still held, without throwing.
+     * Release every lock still held.
+     *
+     * Never throws, so an exception which is already being thrown is never replaced.
      *
      * @return void
      */
-
     private function _releaseAllLocks(): void
     {
 
         foreach (array_keys($this->locks) as $label) {
-
-            try {
-                $this->_releaseLock($label, false);
-            } catch (Throwable) {
-                // Never replace an exception which is already being thrown
-            }
-
+            $this->_releaseLock($label);
         }
 
     }
@@ -354,12 +338,9 @@ class Cron
      *
      * @param DateTimeInterface|string $current_time
      * @param string $at
-     *
      * @return bool
-     *
      * @throws InvalidArgumentException
      */
-
     private function _jobIsDue(DateTimeInterface|string $current_time, string $at): bool
     {
         return (new CronExpression($at))->isDue($current_time);
@@ -370,7 +351,6 @@ class Cron
      *
      * @return int|string|null
      */
-
     private function _thisJobKey(): int|string|null
     {
         return array_key_last($this->jobs);
@@ -382,10 +362,8 @@ class Cron
      * Does nothing if no job has been added.
      *
      * @param string $at
-     *
      * @return self
      */
-
     private function _setSchedule(string $at): self
     {
 
@@ -403,12 +381,9 @@ class Cron
      * Formats a hh:mm time format to array
      *
      * @param string $time
-     *
      * @return array{hour: int|string, minute: int|string}
-     *
      * @throws SyntaxException
      */
-
     private function _timeToArray(string $time): array
     {
 
@@ -446,12 +421,9 @@ class Cron
      * @param int|string $value
      * @param int $min
      * @param int $max
-     *
      * @return int|string
-     *
      * @throws SyntaxException
      */
-
     private function _validateCronRange(int|string $value, int $min, int $max): int|string
     {
 
@@ -479,12 +451,9 @@ class Cron
      * @param int|string $day ("*" or numeric value)
      * @param int|string $month ("*" or numeric value)
      * @param int|string $weekday ("*" or numeric value)
-     *
      * @return array{minute: int|string, hour: int|string, day: int|string, month: int|string, weekday: int|string}
-     *
      * @throws SyntaxException
      */
-
     private function _validateCronSequence(int|string $minute = '*', int|string $hour = '*', int|string $day = '*', int|string $month = '*', int|string $weekday = '*'): array
     {
 
@@ -503,12 +472,9 @@ class Cron
      *
      * @param string $output
      * @param string $file
-     *
      * @return void
-     *
      * @throws FilesystemException
      */
-
     private function _saveOutputToFile(string $output, string $file): void
     {
 
@@ -530,10 +496,8 @@ class Cron
      * Run a shell command, echoing its output so it is captured with the job's output.
      *
      * @param string $command
-     *
      * @return void
      */
-
     private function _runCommand(string $command): void
     {
 
@@ -549,19 +513,19 @@ class Cron
      * Run a single job and return its output.
      *
      * If the job throws, its output is flushed (as it would be at the end of the script)
-     * and the exception is rethrown unchanged.
+     * and the exception continues unchanged.
      *
      * @param Job $job
-     *
      * @return string
      */
-
     private function _runJob(array $job): string
     {
 
         $level = ob_get_level();
 
         ob_start(); // Turn on output buffering
+
+        $completed = false;
 
         try {
 
@@ -579,13 +543,17 @@ class Cron
 
             }
 
-        } catch (Throwable $e) {
+            $completed = true;
 
-            while (ob_get_level() > $level) {
-                ob_end_flush();
+        } finally {
+
+            if (!$completed) { // The job threw: flush its output and let the exception continue
+
+                while (ob_get_level() > $level) {
+                    ob_end_flush();
+                }
+
             }
-
-            throw $e;
 
         }
 
@@ -606,11 +574,9 @@ class Cron
      *     defined time)
      *
      * @return RunResult (Array of data relating to the completed jobs)
-     *
      * @throws FilesystemException
      * @throws InvalidArgumentException (Invalid cron expression)
      */
-
     public function run(DateTimeInterface|string $current_time = 'now'): array
     {
 
@@ -646,7 +612,7 @@ class Cron
                 if (isset($job['when'])
                     && true !== call_user_func_array($job['when'], $job['when_params'] ?? [])) {
 
-                    $this->_releaseLock($label);
+                    $this->_releaseLockOrFail($label);
 
                     continue; // Iterate to next job if not true
 
@@ -662,7 +628,7 @@ class Cron
 
                 $output = $this->_runJob($job);
 
-                $this->_releaseLock($label);
+                $this->_releaseLockOrFail($label);
 
                 // Save output to file
 
@@ -706,12 +672,9 @@ class Cron
      *
      * @param string $label (Unique label to assign to this job)
      * @param string $command
-     *
      * @return self
-     *
      * @throws LabelExistsException
      */
-
     public function raw(string $label, string $command): self
     {
 
@@ -737,12 +700,9 @@ class Cron
      *
      * @param string $label (Unique label to assign to this job)
      * @param string $file (Full path to file)
-     *
      * @return self
-     *
      * @throws LabelExistsException
      */
-
     public function php(string $label, string $file): self
     {
 
@@ -771,12 +731,9 @@ class Cron
      * @param string $label (Unique label to assign to this job)
      * @param callable $callable
      * @param array<int|string, mixed> $params (Parameters to pass to the callable)
-     *
      * @return self
-     *
      * @throws LabelExistsException
      */
-
     public function call(string $label, callable $callable, array $params = []): self
     {
 
@@ -803,7 +760,6 @@ class Cron
      *
      * @return self
      */
-
     public function always(): self
     {
 
@@ -823,10 +779,8 @@ class Cron
      * This will override $output_file, if specified in the constructor.
      *
      * @param string $output_file
-     *
      * @return self
      */
-
     public function saveOutput(string $output_file): self
     {
 
@@ -847,10 +801,8 @@ class Cron
      *
      * @param callable $callable
      * @param array<int|string, mixed> $params
-     *
      * @return self
      */
-
     public function when(callable $callable, array $params = []): self
     {
 
@@ -871,10 +823,8 @@ class Cron
      * Schedule job to run using a valid cron expression.
      *
      * @param string $at
-     *
      * @return self
      */
-
     public function at(string $at): self
     {
 
@@ -886,13 +836,9 @@ class Cron
      * Schedule job to run every x number of minutes.
      *
      * @param int $minutes
-     *
      * @return self
-     *
      * @throws SyntaxException
      */
-
-
     public function everyMinutes(int $minutes = 1): self
     {
 
@@ -910,12 +856,9 @@ class Cron
      * Schedule job to run on a given minute of every hour.
      *
      * @param int $minute
-     *
      * @return self
-     *
      * @throws SyntaxException
      */
-
     public function hourly(int $minute = 0): self
     {
 
@@ -929,12 +872,9 @@ class Cron
      * Schedule job to run on the hour every x number of hours.
      *
      * @param int $hours
-     *
      * @return self
-     *
      * @throws SyntaxException
      */
-
     public function everyHours(int $hours = 1): self
     {
 
@@ -952,12 +892,9 @@ class Cron
      * Schedule job to run at a given time of every day.
      *
      * @param string $time (Time in 24-hour "HH:MM" format)
-     *
      * @return self
-     *
      * @throws SyntaxException
      */
-
     public function daily(string $time = '00:00'): self
     {
 
@@ -974,12 +911,9 @@ class Cron
      *
      * @param int $weekday (0-6 as Sunday-Saturday)
      * @param string $time (Time in 24-hour "HH:MM" format)
-     *
      * @return self
-     *
      * @throws SyntaxException
      */
-
     public function weekly(int $weekday = 0, string $time = '00:00'): self
     {
 
@@ -996,12 +930,9 @@ class Cron
      *
      * @param int $day (1-31 as day of the month)
      * @param string $time (Time in 24-hour "HH:MM" format)
-     *
      * @return self
-     *
      * @throws SyntaxException
      */
-
     public function monthly(int $day = 1, string $time = '00:00'): self
     {
 
@@ -1018,12 +949,9 @@ class Cron
      *
      * @param int $months
      * @param string $time (Time in 24-hour "HH:MM" format)
-     *
      * @return self
-     *
      * @throws SyntaxException
      */
-
     public function everyMonths(int $months = 1, string $time = '00:00'): self
     {
 
@@ -1041,12 +969,9 @@ class Cron
      * @param int $month
      * @param int $day
      * @param string $time (Time in 24-hour "HH:MM" format)
-     *
      * @return self
-     *
      * @throws SyntaxException
      */
-
     public function annually(int $month = 1, int $day = 1, string $time = '00:00'): self
     {
 
@@ -1062,12 +987,9 @@ class Cron
      * Schedule job to run at a given time every Sunday.
      *
      * @param string $time (Time in 24-hour "HH:MM" format)
-     *
      * @return self
-     *
      * @throws SyntaxException
      */
-
     public function sunday(string $time = '00:00'): self
     {
         return $this->weekly(0, $time);
@@ -1077,12 +999,9 @@ class Cron
      * Schedule job to run at a given time every Monday.
      *
      * @param string $time (Time in 24-hour "HH:MM" format)
-     *
      * @return self
-     *
      * @throws SyntaxException
      */
-
     public function monday(string $time = '00:00'): self
     {
         return $this->weekly(1, $time);
@@ -1092,12 +1011,9 @@ class Cron
      * Schedule job to run at a given time every Tuesday.
      *
      * @param string $time (Time in 24-hour "HH:MM" format)
-     *
      * @return self
-     *
      * @throws SyntaxException
      */
-
     public function tuesday(string $time = '00:00'): self
     {
         return $this->weekly(2, $time);
@@ -1107,12 +1023,9 @@ class Cron
      * Schedule job to run at a given time every Wednesday.
      *
      * @param string $time (Time in 24-hour "HH:MM" format)
-     *
      * @return self
-     *
      * @throws SyntaxException
      */
-
     public function wednesday(string $time = '00:00'): self
     {
         return $this->weekly(3, $time);
@@ -1122,12 +1035,9 @@ class Cron
      * Schedule job to run at a given time every Thursday.
      *
      * @param string $time (Time in 24-hour "HH:MM" format)
-     *
      * @return self
-     *
      * @throws SyntaxException
      */
-
     public function thursday(string $time = '00:00'): self
     {
         return $this->weekly(4, $time);
@@ -1137,12 +1047,9 @@ class Cron
      * Schedule job to run at a given time every Friday.
      *
      * @param string $time (Time in 24-hour "HH:MM" format)
-     *
      * @return self
-     *
      * @throws SyntaxException
      */
-
     public function friday(string $time = '00:00'): self
     {
         return $this->weekly(5, $time);
@@ -1152,12 +1059,9 @@ class Cron
      * Schedule job to run at a given time every Saturday.
      *
      * @param string $time (Time in 24-hour "HH:MM" format)
-     *
      * @return self
-     *
      * @throws SyntaxException
      */
-
     public function saturday(string $time = '00:00'): self
     {
         return $this->weekly(6, $time);
@@ -1168,12 +1072,9 @@ class Cron
      *
      * @param int $day
      * @param string $time (Time in 24-hour "HH:MM" format)
-     *
      * @return self
-     *
      * @throws SyntaxException
      */
-
     public function january(int $day = 1, string $time = '00:00'): self
     {
         return $this->annually(1, $day, $time);
@@ -1184,12 +1085,9 @@ class Cron
      *
      * @param int $day
      * @param string $time (Time in 24-hour "HH:MM" format)
-     *
      * @return self
-     *
      * @throws SyntaxException
      */
-
     public function february(int $day = 1, string $time = '00:00'): self
     {
         return $this->annually(2, $day, $time);
@@ -1200,12 +1098,9 @@ class Cron
      *
      * @param int $day
      * @param string $time (Time in 24-hour "HH:MM" format)
-     *
      * @return self
-     *
      * @throws SyntaxException
      */
-
     public function march(int $day = 1, string $time = '00:00'): self
     {
         return $this->annually(3, $day, $time);
@@ -1216,12 +1111,9 @@ class Cron
      *
      * @param int $day
      * @param string $time (Time in 24-hour "HH:MM" format)
-     *
      * @return self
-     *
      * @throws SyntaxException
      */
-
     public function april(int $day = 1, string $time = '00:00'): self
     {
         return $this->annually(4, $day, $time);
@@ -1232,12 +1124,9 @@ class Cron
      *
      * @param int $day
      * @param string $time (Time in 24-hour "HH:MM" format)
-     *
      * @return self
-     *
      * @throws SyntaxException
      */
-
     public function may(int $day = 1, string $time = '00:00'): self
     {
         return $this->annually(5, $day, $time);
@@ -1248,12 +1137,9 @@ class Cron
      *
      * @param int $day
      * @param string $time (Time in 24-hour "HH:MM" format)
-     *
      * @return self
-     *
      * @throws SyntaxException
      */
-
     public function june(int $day = 1, string $time = '00:00'): self
     {
         return $this->annually(6, $day, $time);
@@ -1264,12 +1150,9 @@ class Cron
      *
      * @param int $day
      * @param string $time (Time in 24-hour "HH:MM" format)
-     *
      * @return self
-     *
      * @throws SyntaxException
      */
-
     public function july(int $day = 1, string $time = '00:00'): self
     {
         return $this->annually(7, $day, $time);
@@ -1280,12 +1163,9 @@ class Cron
      *
      * @param int $day
      * @param string $time (Time in 24-hour "HH:MM" format)
-     *
      * @return self
-     *
      * @throws SyntaxException
      */
-
     public function august(int $day = 1, string $time = '00:00'): self
     {
         return $this->annually(8, $day, $time);
@@ -1296,12 +1176,9 @@ class Cron
      *
      * @param int $day
      * @param string $time (Time in 24-hour "HH:MM" format)
-     *
      * @return self
-     *
      * @throws SyntaxException
      */
-
     public function september(int $day = 1, string $time = '00:00'): self
     {
         return $this->annually(9, $day, $time);
@@ -1312,12 +1189,9 @@ class Cron
      *
      * @param int $day
      * @param string $time (Time in 24-hour "HH:MM" format)
-     *
      * @return self
-     *
      * @throws SyntaxException
      */
-
     public function october(int $day = 1, string $time = '00:00'): self
     {
         return $this->annually(10, $day, $time);
@@ -1328,12 +1202,9 @@ class Cron
      *
      * @param int $day
      * @param string $time (Time in 24-hour "HH:MM" format)
-     *
      * @return self
-     *
      * @throws SyntaxException
      */
-
     public function november(int $day = 1, string $time = '00:00'): self
     {
         return $this->annually(11, $day, $time);
@@ -1344,12 +1215,9 @@ class Cron
      *
      * @param int $day
      * @param string $time (Time in 24-hour "HH:MM" format)
-     *
      * @return self
-     *
      * @throws SyntaxException
      */
-
     public function december(int $day = 1, string $time = '00:00'): self
     {
         return $this->annually(12, $day, $time);
