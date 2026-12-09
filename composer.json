@@ -25,7 +25,7 @@
     "preferred-install": "dist"
   },
   "require": {
-    "php": "^8.0",
+    "php": "^8.2",
     "bayfrontmedia/php-string-helpers": "^2.4",
     "dragonmantank/cron-expression": "^3.6"
   },
