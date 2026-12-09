@@ -16,16 +16,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Added tests, static analysis (PHPStan level 9) and a GitHub Actions workflow which runs both on PHP 8.0 to 8.5.
+- Added tests, static analysis (PHPStan level 9) and a GitHub Actions workflow which runs both on PHP 8.2 to 8.5.
 - Tested up to PHP v8.5.
 
 ### Changed
 
-- Updated dependencies.
+- Updated dependencies: `bayfrontmedia/php-string-helpers` to `^2.4` and `dragonmantank/cron-expression` to `^3.6`.
 - Lock files are now locked with `flock()` while a job runs, so a lock file left by a process 
   which ended unexpectedly no longer blocks the job.
 - Month methods now use `annually()` internally.
 - Time strings passed to schedule methods may include surrounding whitespace.
+
+### Removed
+
+- **Breaking:** Removed support for PHP 8.0 and 8.1. PHP `^8.2` is now required, 
+  as `dragonmantank/cron-expression` `^3.6` requires PHP 8.2.
 
 ### Fixed
 

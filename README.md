@@ -22,7 +22,7 @@ This project is open source and available under the [MIT License](LICENSE).
 
 ## Requirements
 
-- PHP `^8.0` (Tested up to `8.5`)
+- PHP `^8.2` (Tested up to `8.5`)
 
 ## Installation
 
