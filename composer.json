@@ -25,13 +25,26 @@
     "preferred-install": "dist"
   },
   "require": {
-    "php": "^8.0",
-    "bayfrontmedia/php-string-helpers": "^2.2",
-    "dragonmantank/cron-expression": "^3.4"
+    "php": "^8.2",
+    "bayfrontmedia/php-string-helpers": "^2.4",
+    "dragonmantank/cron-expression": "^3.6"
   },
   "autoload": {
     "psr-4": {
       "Bayfront\\CronScheduler\\": "src/"
     }
+  },
+  "autoload-dev": {
+    "psr-4": {
+      "Bayfront\\CronScheduler\\Tests\\": "tests/"
+    }
+  },
+  "require-dev": {
+    "phpstan/phpstan": "^2.0",
+    "phpunit/phpunit": "^9.6"
+  },
+  "scripts": {
+    "analyse": "phpstan analyse",
+    "test": "phpunit"
   }
 }
